@@ -1,0 +1,115 @@
+"""Speech Assist AI entry point.
+
+  python main.py                 live microphone
+  python main.py --port COM3     use Arduino on COM3 (default: auto, falls back to mock)
+  python main.py --text "I I I w-w-want ... h-h-help"   test the pipeline without a mic
+  python main.py --wav file.wav  transcribe a recording (16-bit mono 16 kHz)
+"""
+import argparse
+import time
+
+from speech_assist.app import Assistant, report
+from speech_assist.config import Config
+from speech_assist.hardware import open_device
+from speech_assist.profile import Profile
+from speech_assist.stammer import Word
+
+
+def fake_words(text: str, gap: float = 0.3) -> list[Word]:
+    """Turn typed text into evenly-timed words; a lone '...' marks a long pause."""
+    words, t = [], 0.0
+    for tok in text.split():
+        if tok == "...":
+            t += 1.5
+            continue
+        words.append(Word(tok, t, t + 0.3))
+        t += 0.3 + gap
+    return words
+
+
+def run_gui(a, cfg, app):
+    from speech_assist.gui import GUI
+
+    def worker(emit):
+        if a.text:  # demo mode: no mic or model
+            emit("status", "listening")
+            time.sleep(1)
+            emit("partial", "  ... I I I w-w-")
+            emit("suggest", ["want", "work", "water"])
+            time.sleep(1)
+            emit("final", app.process(fake_words(a.text)))
+            return
+        from speech_assist.audio import utterances
+        from speech_assist.transcriber import Transcriber
+        tr = Transcriber(cfg)
+        app.device.send("G")
+        emit("status", "listening")
+        for final, audio in utterances(cfg):
+            words = tr.transcribe(audio, app.prompt())
+            if final:
+                emit("final", app.process(words, audio))
+            else:
+                emit("partial", " ".join(w.text for w in words))
+                emit("suggest", app.suggest_live(words, audio))
+
+    GUI(worker, app).mainloop()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", default="auto")
+    ap.add_argument("--model", default="base")
+    ap.add_argument("--text")
+    ap.add_argument("--wav")
+    ap.add_argument("--user", default="default", help="profile name (tone, tricky words, fluency)")
+    ap.add_argument("--report", metavar="USER", help="print a therapy report for USER and export CSV")
+    ap.add_argument("--gui", action="store_true", help="open the live transcript window")
+    a = ap.parse_args()
+
+    if a.report:
+        p = Profile.load(a.report)
+        print(p.summary_text())
+        print("\nCSV written to", p.export_csv())
+        return
+
+    cfg = Config(model_size=a.model, serial_port=a.port)
+    dev = open_device("mock" if a.text else cfg.serial_port, cfg.baud)
+    app = Assistant(cfg, dev, Profile.load(a.user))
+    try:
+        if a.gui:
+            run_gui(a, cfg, app)
+            return
+        if a.text:
+            report(app.process(fake_words(a.text)))
+            time.sleep(0.1)
+            return
+        from speech_assist.transcriber import Transcriber
+        tr = Transcriber(cfg)
+        if a.wav:
+            import wave
+            import numpy as np
+            with wave.open(a.wav) as f:
+                raw = f.readframes(f.getnframes())
+            audio = np.frombuffer(raw, np.int16).astype("float32") / 32768
+            report(app.process(tr.transcribe(audio, app.prompt()), audio))
+            return
+        from speech_assist.audio import utterances
+        dev.send("G")
+        print("Listening... (Ctrl+C to quit)")
+        for final, audio in utterances(cfg):
+            words = tr.transcribe(audio, app.prompt())
+            if not final:
+                # live transcript: rewrite the same console line as words arrive
+                line = "  ... " + " ".join(w.text for w in words)
+                print("\r" + line[:110].ljust(112), end="", flush=True)
+            else:
+                print("\r" + " " * 112 + "\r", end="")
+                report(app.process(words, audio))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        dev.close()
+
+
+if __name__ == "__main__":
+    main()
