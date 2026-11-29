@@ -30,27 +30,42 @@ def fake_words(text: str, gap: float = 0.3) -> list[Word]:
 def run_gui(a, cfg, app):
     from speech_assist.gui import GUI
 
-    def worker(emit):
+    def worker(emit, cmds, stop):
+        """Runs in a thread. The microphone opens only when the user taps Speak."""
         if a.text:  # demo mode: no mic or model
-            emit("status", "listening")
-            time.sleep(1)
-            emit("partial", "  ... I I I w-w-")
-            emit("suggest", ["want", "work", "water"])
-            time.sleep(1)
-            emit("final", app.process(fake_words(a.text)))
+            emit("ready", None)
+            while cmds.get() == "listen":
+                time.sleep(0.8)
+                emit("partial", "  ... I I I w-w-")
+                emit("suggest", ["want", "work", "water"])
+                time.sleep(0.8)
+                emit("final", app.process(fake_words(a.text)))
+                emit("done", None)
             return
+        from contextlib import closing
+
         from speech_assist.audio import utterances
         from speech_assist.transcriber import Transcriber
-        tr = Transcriber(cfg)
-        app.device.send("G")
-        emit("status", "listening")
-        for final, audio in utterances(cfg):
-            words = tr.transcribe(audio, app.prompt())
-            if final:
-                emit("final", app.process(words, audio))
-            else:
-                emit("partial", " ".join(w.text for w in words))
-                emit("suggest", app.suggest_live(words, audio))
+        tr = Transcriber(cfg)          # pre-trained Whisper model, loaded once
+        emit("ready", None)
+        while cmds.get() == "listen":
+            app.rest_state = "G"
+            app.device.send("G")
+            try:
+                with closing(utterances(cfg, stop, max_wait_s=15)) as stream:
+                    for final, audio in stream:
+                        words = tr.transcribe(audio, app.prompt())
+                        if final:
+                            emit("final", app.process(words, audio))
+                            break          # one sentence per tap
+                        emit("partial", " ".join(w.text for w in words))
+                        emit("suggest", app.suggest_live(words, audio))
+            except Exception as e:         # e.g. no microphone available
+                emit("partial", "[microphone error: " + str(e) + "]")
+            app.rest_state = "O"
+            if app._timer is None or not app._timer.is_alive():
+                app.device.send("O")
+            emit("done", None)
 
     GUI(worker, app).mainloop()
 

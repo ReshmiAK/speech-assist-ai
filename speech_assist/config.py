@@ -22,9 +22,13 @@ class Config:
 
     # --- stammer detection ---
     block_gap_s: float = 1.0              # silent gap between words = block
-    prolong_s_per_char: float = 0.35      # word longer than len*this (min 0.9s)
+    prolong_s_per_char: float = 0.5       # word longer than len*this ...
+    prolong_min_s: float = 1.3            # ... and at least this long
     hidden_gap_min_s: float = 0.2         # gap before a word worth inspecting
-    hidden_voiced_min_s: float = 0.15     # untranscribed sound this long = hidden stammer
+    hidden_voiced_min_s: float = 0.2      # untranscribed sound this long = hidden stammer
+    hidden_energy_threshold: float = 0.015  # RMS counted as sound when checking gaps
+    hidden_edge_head_s: float = 0.0       # ignore start of gap (previous word's tail)
+    hidden_edge_tail_s: float = 0.25      # ignore end of gap (next word's late timestamp)
     repeat_min: int = 2                   # same word N times in a row
     fillers: tuple = ("um", "uh", "uhm", "umm", "er", "erm", "ah", "hmm")
 

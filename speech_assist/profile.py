@@ -165,6 +165,14 @@ class Profile:
             w.writerows(self.read_log())
         return path
 
+    def export_html(self, path=None) -> Path:
+        """Styled, printable report page (open in any browser)."""
+        from .report import build_html
+        path = Path(path) if path else PROFILE_DIR / (_safe(self.name) + "_report.html")
+        PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(build_html(self), encoding="utf-8")
+        return path
+
     def summary_text(self) -> str:
         pct = lambda v: "n/a" if v is None else str(v) + "%"
         log = self.read_log()

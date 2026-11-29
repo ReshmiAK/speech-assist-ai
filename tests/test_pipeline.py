@@ -142,6 +142,14 @@ class Counting(unittest.TestCase):
         self.assertEqual(len(p.read_log()), 3)
         self.assertEqual(p.difficult_sounds.get("b"), 1)
 
+    def test_html_report(self):
+        self.a.profile.set_my_tricky_words(["water"])
+        self.a.process(fake_words("I want w-w-water <script>"))
+        html = self.a.profile.export_html().read_text(encoding="utf-8")
+        self.assertIn("Therapy &amp; practice report", html)
+        self.assertIn("water", html)
+        self.assertNotIn("<script>", html)          # user text is escaped
+
     def test_report_and_csv(self):
         self.a.process(fake_words("I want w-w-water"))
         txt = self.a.profile.summary_text()

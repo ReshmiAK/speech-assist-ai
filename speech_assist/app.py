@@ -13,6 +13,7 @@ class Assistant:
     def __init__(self, cfg: Config, device, profile: Profile | None = None):
         self.base_cfg, self.device = cfg, device
         self._timer = None
+        self.rest_state = "G"   # LED shown between alerts: G while listening, O when idle
         self.set_profile(profile or Profile.load("default"))
 
     def set_profile(self, profile: Profile):
@@ -41,7 +42,7 @@ class Assistant:
     def _revert_green(self, delay: float):
         if self._timer:
             self._timer.cancel()
-        self._timer = threading.Timer(delay, lambda: self.device.send("G"))
+        self._timer = threading.Timer(delay, lambda: self.device.send(self.rest_state))
         self._timer.daemon = True
         self._timer.start()
 

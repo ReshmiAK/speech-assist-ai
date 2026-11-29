@@ -53,8 +53,13 @@ def detect_hidden(words: list[Word], audio, cfg: Config) -> list[StammerEvent]:
     for i, w in enumerate(words):
         gap = w.start - prev_end
         if gap >= cfg.hidden_gap_min_s:
-            voiced = _voiced_seconds(audio, cfg.sample_rate, prev_end, w.start,
-                                     cfg.vad_energy_threshold)
+            # Whisper's word times are off by ~0.1-0.2 s, so ignore the edges of the
+            # gap (the neighbouring words' own sound) and look only at its middle.
+            t0 = prev_end + (cfg.hidden_edge_head_s if i > 0 else 0.0)
+            t1 = w.start - cfg.hidden_edge_tail_s
+            voiced = (_voiced_seconds(audio, cfg.sample_rate, t0, t1,
+                                      cfg.hidden_energy_threshold)
+                      if t1 > t0 else 0.0)
             if voiced >= cfg.hidden_voiced_min_s:
                 events.append(StammerEvent("hidden_repetition", norm(w.text),
                                            f"{voiced:.1f}s of untranscribed sound before it",
@@ -95,7 +100,7 @@ def detect(words: list[Word], cfg: Config, audio=None) -> list[StammerEvent]:
 
         # prolongation: unusually long word
         dur = w.end - w.start
-        limit = max(0.9, len(n) * cfg.prolong_s_per_char)
+        limit = max(cfg.prolong_min_s, len(n) * cfg.prolong_s_per_char)
         if dur > limit and n not in cfg.fillers:
             events.append(StammerEvent("prolongation", n, f"{dur:.1f}s", index=i))
 
