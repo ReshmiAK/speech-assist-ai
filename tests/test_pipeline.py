@@ -158,5 +158,69 @@ class Counting(unittest.TestCase):
         self.assertEqual(len(csv_path.read_text().strip().splitlines()), 2)  # header + 1
 
 
+class _Stub:
+    def __init__(self, p):
+        self.p = p
+
+    def predict_proba(self, x):
+        import numpy as np
+        return np.array([[1 - self.p, self.p]])
+
+
+def fake_classifier(**probs):
+    """A StammerClassifier whose model outputs fixed probabilities (no Whisper needed)."""
+    import numpy as np
+    from speech_assist.classifier import StammerClassifier
+    c = StammerClassifier.__new__(StammerClassifier)
+    c.models = {k: {"model": _Stub(probs.get(k, 0.0)), "threshold": 0.5}
+                for k in ("Prolongation", "Block", "SoundRep")}
+    c._features = lambda chunk: np.zeros(8, dtype="float32")
+    return c
+
+
+class AudioModel(unittest.TestCase):
+    words = [Word("I", 0.0, 0.3), Word("want", 0.4, 2.0), Word("water", 2.4, 2.8)]
+
+    def audio(self):
+        import numpy as np
+        return np.random.default_rng(1).normal(0, 0.1, 16000 * 3).astype("float32")
+
+    def test_prolongation_goes_to_longest_word(self):
+        ev = fake_classifier(Prolongation=0.9).events(self.audio(), self.words)
+        self.assertEqual([(e.kind, e.word, e.index) for e in ev], [("prolongation", "want", 1)])
+
+    def test_block_goes_to_word_after_longest_silence(self):
+        ev = fake_classifier(Block=0.9).events(self.audio(), self.words)
+        self.assertEqual([(e.kind, e.word) for e in ev], [("block", "water")])
+
+    def test_below_threshold_nothing(self):
+        self.assertEqual(fake_classifier(Block=0.2).events(self.audio(), self.words), [])
+
+    def test_long_utterance_uses_several_windows(self):
+        import numpy as np
+        from speech_assist.classifier import split_windows
+        self.assertEqual(len(split_windows(np.zeros(16000 * 7))), 3)   # 0-3, 3-6, last 3 s
+        self.assertEqual(len(split_windows(np.zeros(16000 * 2))), 1)   # padded to 3 s
+
+    def test_assistant_mixes_text_rules_and_audio_model(self):
+        import os
+        import tempfile
+        os.environ["SPEECH_ASSIST_PROFILES"] = tempfile.mkdtemp()
+        import importlib
+        import speech_assist.profile as prof
+        importlib.reload(prof)
+        from speech_assist.app import Assistant
+        from speech_assist.hardware import MockDevice
+        words = [Word("I", 0.0, 0.2), Word("I", 0.3, 0.5), Word("want", 0.6, 2.4),
+                 Word("water", 2.5, 2.9)]
+        a = Assistant(cfg, MockDevice(), prof.Profile.load("m"),
+                      classifier=fake_classifier(Prolongation=0.9))
+        r = a.process(words, self.audio())
+        kinds = sorted(e.kind for e in r["events"])
+        self.assertEqual(kinds, ["prolongation", "repetition"])      # text rule + audio model
+        a.classifier = None                                          # no model -> rules only
+        self.assertIn("repetition", [e.kind for e in a.process(words, self.audio())["events"]])
+
+
 if __name__ == "__main__":
     unittest.main()

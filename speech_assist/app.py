@@ -10,8 +10,9 @@ from .stammer import Word, detect, norm
 
 
 class Assistant:
-    def __init__(self, cfg: Config, device, profile: Profile | None = None):
+    def __init__(self, cfg: Config, device, profile: Profile | None = None, classifier=None):
         self.base_cfg, self.device = cfg, device
+        self.classifier = classifier     # optional audio model (speech_assist.classifier)
         self._timer = None
         self.rest_state = "G"   # LED shown between alerts: G while listening, O when idle
         self.set_profile(profile or Profile.load("default"))
@@ -21,8 +22,7 @@ class Assistant:
         self.profile = profile
         b = self.base_cfg
         self.cfg = dataclasses.replace(
-            b, block_gap_s=profile.block_gap_s,
-            prolong_s_per_char=profile.prolong_s_per_char,
+            b, block_gap_s=profile.block_gap_s if profile.block_gap_s is not None else b.block_gap_s,
             keywords=tuple(b.keywords) + tuple(k.lower() for k in profile.extra_keywords))
         self.predictor = Predictor(profile=profile)
 
@@ -58,9 +58,26 @@ class Assistant:
                 break
         return self.predictor.suggest(clean, stuck, n)
 
+    def _find_events(self, words, audio):
+        """Text rules for repeated words / fillers / written-out stutters ("b-b-ball");
+        the audio model for prolongations, blocks and sound repetitions."""
+        rule_events = detect(words, self.cfg, audio)
+        if self.classifier is None or audio is None:
+            return rule_events
+        keep = ("repetition", "filler", "sound_repetition")
+        events = [e for e in rule_events if e.kind in keep]
+        try:
+            have = {(e.kind, e.index) for e in events}
+            events += [e for e in self.classifier.events(audio, words)
+                       if (e.kind, e.index) not in have]
+        except Exception as ex:                 # never lose detection if the model fails
+            print("audio model error, using rules:", ex)
+            return rule_events
+        return sorted(events, key=lambda e: e.index)
+
     def process(self, words: list[Word], audio=None) -> dict:
         text = " ".join(w.text for w in words)
-        events = detect(words, self.cfg, audio)
+        events = self._find_events(words, audio)
         hits = find_keywords(text, self.cfg.keywords, self.cfg.keyword_fuzzy_cutoff)
 
         stuck = None

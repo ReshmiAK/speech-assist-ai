@@ -27,6 +27,13 @@ def fake_words(text: str, gap: float = 0.3) -> list[Word]:
     return words
 
 
+def attach_classifier(app, cfg):
+    if cfg.use_classifier and app.classifier is None and cfg.language == "en":
+        from speech_assist.classifier import StammerClassifier
+        app.classifier = StammerClassifier.load_default()
+        print("Stammer detection:", "audio model + rules" if app.classifier else "rules only")
+
+
 def run_gui(a, cfg, app):
     from speech_assist.gui import GUI
 
@@ -47,6 +54,7 @@ def run_gui(a, cfg, app):
         from speech_assist.audio import utterances
         from speech_assist.transcriber import Transcriber
         tr = Transcriber(cfg)          # pre-trained Whisper model, loaded once
+        attach_classifier(app, cfg)
         emit("ready", None)
         while cmds.get() == "listen":
             app.rest_state = "G"
@@ -78,6 +86,7 @@ def main():
     ap.add_argument("--wav")
     ap.add_argument("--user", default="default", help="profile name (tone, tricky words, fluency)")
     ap.add_argument("--report", metavar="USER", help="print a therapy report for USER and export CSV")
+    ap.add_argument("--rules-only", action="store_true", help="skip the audio stammer model")
     ap.add_argument("--gui", action="store_true", help="open the live transcript window")
     a = ap.parse_args()
 
@@ -87,7 +96,7 @@ def main():
         print("\nCSV written to", p.export_csv())
         return
 
-    cfg = Config(model_size=a.model, serial_port=a.port)
+    cfg = Config(model_size=a.model, serial_port=a.port, use_classifier=not a.rules_only)
     dev = open_device("mock" if a.text else cfg.serial_port, cfg.baud)
     app = Assistant(cfg, dev, Profile.load(a.user))
     try:
@@ -100,6 +109,7 @@ def main():
             return
         from speech_assist.transcriber import Transcriber
         tr = Transcriber(cfg)
+        attach_classifier(app, cfg)
         if a.wav:
             import wave
             import numpy as np

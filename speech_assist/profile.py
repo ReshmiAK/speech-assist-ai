@@ -33,8 +33,7 @@ class Profile:
     voice_id: str = ""             # "" = system default voice
 
     # --- per-user detection sensitivity ---
-    block_gap_s: float = 1.0       # pause length that counts as a block
-    prolong_s_per_char: float = 0.35
+    block_gap_s: float | None = None   # pause that counts as a block; None = app default
     extra_keywords: list = field(default_factory=list)   # personal emergency words
 
     # --- words the person chose themselves (kept separate from learned ones) ---

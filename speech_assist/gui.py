@@ -206,7 +206,8 @@ class GUI(tk.Tk):
         win.geometry("400x520")
         rate = tk.IntVar(value=p.voice_rate)
         vol = tk.DoubleVar(value=p.voice_volume)
-        gap = tk.DoubleVar(value=p.block_gap_s)
+        gap = tk.DoubleVar(value=p.block_gap_s if p.block_gap_s is not None
+                           else self.app.base_cfg.block_gap_s)
         kw = tk.StringVar(value=", ".join(p.extra_keywords))
         mine = tk.StringVar(value=", ".join(p.my_tricky_words))
 

@@ -32,6 +32,10 @@ class Config:
     repeat_min: int = 2                   # same word N times in a row
     fillers: tuple = ("um", "uh", "uhm", "umm", "er", "erm", "ah", "hmm")
 
+    # use the trained audio model (models/stammer_clf_tiny.pkl) for blocks, prolongations
+    # and sound repetitions; the text rules still handle repeated words and fillers
+    use_classifier: bool = True
+
     # --- emergency keywords ---
     keywords: tuple = ("help", "emergency", "pain", "doctor", "police",
                        "fire", "ambulance", "hurt", "danger")

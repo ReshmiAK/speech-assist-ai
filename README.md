@@ -51,33 +51,37 @@ Serial protocol is one byte at 9600 baud: `G`, `Y`, `R`, `O`.
 ## Measured accuracy (honest numbers)
 
 Evaluated on a 1,075-clip subset of SEP-28k (3-second podcast clips, 16 episodes, 3 shows,
-480 fluent clips), Whisper `tiny`, a class counts as true when 2 of 3 annotators agree.
-Thresholds were tuned on a 60% split made by episode; the app defaults come from that.
+480 fluent clips). A class is "true" when 2 of 3 annotators agree. Scores for the trained
+model come from 5-fold cross-validation grouped by episode, so a speaker never appears in
+both train and test.
 
-| Type | Precision | Recall | F1 |
-|---|---|---|---|
-| Word repetition | 0.48 | 0.62 | 0.54 |
-| Interjection (um/uh) | 0.65 | 0.63 | 0.64 |
-| Sound repetition | 0.25 | 0.19 | 0.22 |
-| Prolongation | 0.35 | 0.12 | 0.18 |
-| Block | 0.18 | 0.05 | 0.08 |
-| Any stammer (no interjection) | 0.74 | 0.51 | 0.61 |
+| Type | Rules only (F1) | Audio model (precision / recall / F1) |
+|---|---|---|
+| Prolongation | 0.18 | 0.51 / 0.55 / **0.53** |
+| Sound repetition | 0.22 | 0.49 / 0.44 / **0.47** |
+| Word repetition | 0.54 | 0.57 / 0.62 / 0.60 |
+| Interjection (um/uh) | 0.64 | 0.74 / 0.62 / 0.67 |
+| Block | 0.08 | 0.28 / 0.14 / 0.18 |
+| **Average F1** | **0.33** | **0.49** |
 
-False alarms: 16% of fluent clips get at least one non-filler flag. Whisper `tiny` takes
-about 1.2 s per 3 s clip on this laptop's CPU.
+False alarms on fluent clips: 16% (rules) vs 14% (audio model).
 
-**What this means:** repetitions and fillers are detected reasonably; blocks, prolongations
-and sound repetitions are weak, because rule-based detection from word timestamps cannot
-see them well. Threshold tuning does not fix that. The next step is a classifier trained on
-audio embeddings. Podcast speech from a few speakers is not the same as people using this
-device, so treat these as indicative, not clinical, accuracy.
+**How detection works now:** repeated words, "um/uh" and written-out stutters ("b-b-ball")
+come from the transcript rules (they point at exact words). Prolongations, blocks and sound
+repetitions come from a small classifier on Whisper's audio encoder (`speech_assist/classifier.py`),
+because the transcript hides them. Each 3 s window costs about 0.8 s of CPU. Run with
+`--rules-only` to disable it. Without `models/stammer_clf_tiny.pkl` the app uses rules only.
+
+Blocks remain weak, and podcast speech from a few speakers is not the same as people using
+this device: treat these as indicative, not clinical, accuracy.
 
 Reproduce (SEP-28k labels are CC BY-NC 4.0 and the audio belongs to the podcasters, so the
-clips are never committed):
+clips and the trained model are never committed):
 
 ```
-python evaluation/prepare_sep28k.py      # ~1,000 clips, ~100 MB, raw audio deleted after cutting
-python evaluation/evaluate.py --model tiny
-python evaluation/tune.py --model tiny   # tune on one split, report on held-out episodes
+python evaluation/prepare_sep28k.py                       # ~1,000 clips, ~100 MB
+python evaluation/evaluate.py --model tiny                # rule detector, precision/recall/F1
+python evaluation/tune.py --model tiny                    # threshold tuning on held-out episodes
+python evaluation/extract_embeddings.py --model tiny      # Whisper-encoder features (~15 min)
+python evaluation/train_classifier.py --model tiny --save # CV scores + writes models/*.pkl
 ```
-
