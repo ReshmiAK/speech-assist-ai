@@ -6,3 +6,4 @@ venv/
 profiles/
 # trained on CC BY-NC data, non-commercial use only; recreate with evaluation/train_classifier.py --save
 models/
+space_build/

@@ -1,0 +1,3 @@
+-r requirements.txt
+gradio>=6.0   # web demo (webdemo/app.py)
+scipy>=1.10

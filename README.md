@@ -27,6 +27,30 @@ for each user, with a printable therapy report.
 - **Hardware feedback** over serial (Arduino/ESP32): green = listening, yellow = stammer,
   red + buzzer = emergency. Without hardware, a mock device prints the actions.
 
+## Web demo
+
+A browser version (record or upload up to 30 s, see the highlighted transcript, detected
+stammers and suggestions) lives in `webdemo/`. It is stateless: nothing is saved, and it does
+not learn from visitors. It has no Arduino or profiles, since those only make sense on your
+own machine.
+
+```
+pip install -r requirements-demo.txt
+python webdemo/app.py                       # http://127.0.0.1:7860
+```
+
+Live demo: *add the link here after deploying* (Hugging Face Spaces, free CPU).
+
+To deploy to Hugging Face Spaces: create a free account, run `huggingface-cli login`, build the
+audio model (see [Getting the audio model](#getting-the-audio-model)), then:
+
+```
+python webdemo/deploy.py --repo YOUR_HF_NAME/speech-assist-ai
+```
+
+`--build-only` just assembles the Space folder (`space_build/`, git-ignored) so you can inspect
+it. The demo carries the SEP-28k attribution and is for non-commercial use.
+
 ## How it works
 
 ```
@@ -167,9 +191,10 @@ speech_assist/
   gui.py                   Tkinter window
   hardware.py              serial device + mock
   config.py                every threshold in one place
+webdemo/                   Gradio web demo + Hugging Face Space deploy script
 firmware/speech_assist/    Arduino sketch
 evaluation/                dataset download, evaluation, tuning, classifier training
-tests/                     unit tests (22)
+tests/                     unit tests (25)
 ```
 
 ## Troubleshooting

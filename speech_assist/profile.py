@@ -85,7 +85,11 @@ class Profile:
         """Update tricky words, fluent sentences and fluency stats from one utterance."""
         flags = result.get("flags", [])
         total = len(flags)
-        flagged = sum(1 for _, k in flags if k)
+        if "stuck" in result:
+            stuck = set(result["stuck"])
+        else:                                   # older result dicts without "stuck"
+            stuck = {i for i, (_, k) in enumerate(flags) if k}
+        flagged = len([i for i in stuck if i < total])
         self._s_words += total
         self._s_flagged += flagged
 
@@ -96,7 +100,8 @@ class Profile:
         self.history[-1]["flagged"] += flagged
 
         mine = set(self.my_tricky_words)
-        for word, flag in flags:
+        for i, (word, _) in enumerate(flags):
+            flag = i in stuck
             w = norm(word.split("-")[-1])   # "w-w-water" counts as "water"
             if w in mine:
                 rec = self.practice.setdefault(w, {"said": 0, "stuck": 0})

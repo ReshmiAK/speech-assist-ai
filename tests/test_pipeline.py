@@ -124,6 +124,26 @@ class Counting(unittest.TestCase):
         self.prof = prof
         self.a = Assistant(cfg, MockDevice(), prof.Profile.load("t"))
 
+    def test_fluent_emergency_word_does_not_hurt_fluency(self):
+        r = self.a.process(fake_words("please call the doctor now"))
+        self.assertEqual(r["keywords"], ["doctor"])
+        self.assertIn(("doctor", "emergency"), r["flags"])     # still highlighted
+        self.assertEqual(r["stuck"], [])
+        self.assertEqual(self.a.stats()["session"], 100)       # but fluency stays 100%
+
+    def test_stammered_emergency_word_counts_as_stammer(self):
+        r = self.a.process(fake_words("please h-h-help me"))
+        self.assertEqual(r["stuck"], [1])
+        self.assertLess(self.a.stats()["session"], 100)
+
+    def test_demo_mode_saves_and_learns_nothing(self):
+        from speech_assist.app import Assistant
+        from speech_assist.hardware import NullDevice
+        a = Assistant(cfg, NullDevice(), persist=False)
+        a.process(fake_words("I I I want w-w-water"))
+        self.assertEqual(self.prof.Profile.list_profiles(), ["t"])   # no "demo"/"default" file
+        self.assertEqual(a.profile.stammer_total, 0)
+
     def test_short_words_are_counted(self):
         self.a.process(fake_words("I I I want to go"))
         self.assertEqual(self.a.profile.difficult_words.get("i"), 1)

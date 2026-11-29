@@ -10,12 +10,15 @@ from .stammer import Word, detect, norm
 
 
 class Assistant:
-    def __init__(self, cfg: Config, device, profile: Profile | None = None, classifier=None):
-        self.base_cfg, self.device = cfg, device
+    def __init__(self, cfg: Config, device, profile: Profile | None = None, classifier=None,
+                 persist: bool = True):
+        """persist=False is demo mode: nothing is saved or learned (used by the public
+        web demo, so one visitor's speech never reaches another's session or the disk)."""
+        self.base_cfg, self.device, self.persist = cfg, device, persist
         self.classifier = classifier     # optional audio model (speech_assist.classifier)
         self._timer = None
         self.rest_state = "G"   # LED shown between alerts: G while listening, O when idle
-        self.set_profile(profile or Profile.load("default"))
+        self.set_profile(profile or (Profile.load("default") if persist else Profile(name="demo")))
 
     def set_profile(self, profile: Profile):
         """Switch user: their sensitivity, personal keywords and vocabulary apply."""
@@ -109,11 +112,14 @@ class Assistant:
                 kind = ""
             flags.append((w.text, kind))
 
+        # "stuck" = positions of genuinely stammered words. An emergency keyword spoken
+        # fluently is highlighted (flags) but does NOT count against fluency.
         result = {"text": text, "events": events, "keywords": hits,
-                  "suggestions": suggestions, "flags": flags}
-        if not events and clean:
-            self.predictor.learn(" ".join(clean))  # fluent speech adapts the model
-        self.profile.record(result)   # tricky words + fluency stats, saved per user
+                  "suggestions": suggestions, "flags": flags, "stuck": sorted(stuck_idx)}
+        if self.persist:
+            if not events and clean:
+                self.predictor.learn(" ".join(clean))  # fluent speech adapts the model
+            self.profile.record(result)   # tricky words + fluency stats, saved per user
         return result
 
 

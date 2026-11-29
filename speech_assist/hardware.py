@@ -7,6 +7,16 @@ LABELS = {"G": "GREEN (listening)", "Y": "YELLOW (stammer)",
           "R": "RED + BUZZER (EMERGENCY)", "O": "OFF"}
 
 
+class NullDevice:
+    """Does nothing (used by the web demo, which has no LEDs or buzzer)."""
+
+    def send(self, cmd: str):
+        pass
+
+    def close(self):
+        pass
+
+
 class MockDevice:
     def send(self, cmd: str):
         print(f"   [device] {LABELS.get(cmd, cmd)}")
