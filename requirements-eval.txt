@@ -1,0 +1,3 @@
+-r requirements.txt
+soundfile>=0.12   # evaluation scripts only
+scipy>=1.10

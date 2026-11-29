@@ -1,9 +1,12 @@
 """Speech Assist AI entry point.
 
-  python main.py                 live microphone
-  python main.py --port COM3     use Arduino on COM3 (default: auto, falls back to mock)
+  python main.py --gui --model tiny --user asha   window: tap the mic, speak (recommended)
+  python main.py                                  console only, live microphone
+  python main.py --port COM3                      Arduino on COM3 (default: auto, else mock)
   python main.py --text "I I I w-w-want ... h-h-help"   test the pipeline without a mic
-  python main.py --wav file.wav  transcribe a recording (16-bit mono 16 kHz)
+  python main.py --wav file.wav                   a recording (16-bit mono 16 kHz)
+  python main.py --report asha                    therapy report for a user + CSV export
+  python main.py --rules-only                     skip the audio stammer model
 """
 import argparse
 import time
