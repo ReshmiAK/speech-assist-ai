@@ -95,6 +95,8 @@ with gr.Blocks(title="Speech Assist AI", delete_cache=(300, 300)) as demo:
         "Whisper, stammered words are highlighted, and likely next words are suggested.\n\n"
         "**Privacy:** audio is processed in memory and not stored or used for learning. "
         "Even so, avoid saying anything sensitive on a public demo.  \n"
+        "**Tip:** use a quiet room and speak close to the microphone. Fans, music and "
+        "background noise make Whisper mishear words and cause false detections.  \n"
         "**Not a medical device.** Detection is best-effort and can miss or misfire."
     )
     audio = gr.Audio(sources=["microphone", "upload"], type="numpy",
